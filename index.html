@@ -190,6 +190,7 @@ a{color:var(--ink)}
     <button id="stop">DETENER</button>
   </div>
   <div id="msg"></div>
+  <div id="livetag" hidden style="text-align:center;font:700 15px Barlow,sans-serif;color:#ff4d2e;margin-bottom:6px">● MODO VIVO · IZQ = PISTA · DER = CLICK</div>
   <div class="modes" id="modes"><button data-m="full">PISTA COMPLETA<small>pista + su click</small></button><button data-m="app">PISTA + CLICK APP<small>sin su click</small></button><button data-m="solo">SOLO CLICK APP<small>sin pista</small></button></div>
   <div class="quick">
     <button id="qsub"></button><button id="qacc"></button><button id="qci"></button><button id="qclk"></button>
@@ -246,6 +247,9 @@ a{color:var(--ink)}
   </div>
 </section>
 <section id="t-aur" class="panel" hidden>
+  <div class="vol eqp"><span>Salida para tocar en vivo</span>
+    <button id="live" class="load" style="width:100%;display:grid;gap:2px"></button>
+    <p class="small" style="text-align:left;color:#cfd3da">Con el modo vivo, el canal <b>izquierdo</b> lleva solo la pista (para el público) y el <b>derecho</b> solo el click (para tus in-ears). Usá un cable de 3,5 mm a dos plugs: blanco/izquierdo = pista, rojo/derecho = click.</p></div>
   <div id="pr" class="vol rt eqp"><span>Pista completa: dónde está su click</span><div id="rout"></div></div>
 </section>
 <section id="t-eq" class="panel" hidden>
@@ -314,13 +318,16 @@ const have=new Set();
 let ctx=null,gT,gC;
 function ac(){
   if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});gT=ctx.createGain();gC=ctx.createGain();
-    const lim=()=>{const d=ctx.createDynamicsCompressor();d.threshold.value=-1;d.knee.value=0;d.ratio.value=20;d.attack.value=.001;d.release.value=.08;d.connect(ctx.destination);return d};
+    const lim=()=>{const d=ctx.createDynamicsCompressor();d.threshold.value=-1;d.knee.value=0;d.ratio.value=20;d.attack.value=.001;d.release.value=.08;return d};
     eqT=mkEq(BT);eqC=mkEq(BC);gT.channelCount=2;gT.channelCountMode='explicit';gT.channelInterpretation='speakers';
     RT.sp=ctx.createChannelSplitter(2);RT.ch=[ctx.createGain(),ctx.createGain()];RT.mg=ctx.createChannelMerger(2);
     RT.mus=ctx.createGain();RT.clk=ctx.createGain();RT.rec=ctx.createGain();
     for(const n of [RT.mus,RT.clk,RT.rec]){n.channelCount=2;n.channelCountMode='explicit';n.channelInterpretation='speakers'}
     gT.connect(RT.sp);RT.sp.connect(RT.ch[0],0);RT.sp.connect(RT.ch[1],1);RT.mg.connect(RT.mus);
-    RT.mus.connect(eqT[0]);eqT.at(-1).connect(lim());RT.rec.connect(RT.clk);gC.connect(RT.clk);RT.clk.connect(eqC[0]);eqC.at(-1).connect(lim());
+    RT.mus.connect(eqT[0]);RT.oM=lim();eqT.at(-1).connect(RT.oM);RT.rec.connect(RT.clk);gC.connect(RT.clk);RT.clk.connect(eqC[0]);RT.oC=lim();eqC.at(-1).connect(RT.oC);
+    RT.out=ctx.createChannelMerger(2);RT.out.connect(ctx.destination);
+    RT.mono=[0,1].map(()=>{const g=ctx.createGain();g.channelCount=1;g.channelCountMode='explicit';g.channelInterpretation='speakers';return g});
+    RT.mono[0].connect(RT.out,0,0);RT.mono[1].connect(RT.out,0,1);outR();
     route();vol();applyEq()}
   if(ctx.state==='suspended')ctx.resume();
   return ctx;
@@ -345,6 +352,11 @@ $('t-eq').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   else if(b.dataset.s){G.snd=b.dataset.s;renderEq();if(ctx)click(ctx.currentTime+.02,true)}
   save();applyEq()};
 const RT={};
+// Salida en vivo: música sola por el canal izquierdo y click solo por el derecho.
+function outR(){const b=$('live');if(b){b.classList.toggle('sel',!!G.live);b.innerHTML=G.live?'MODO VIVO: ACTIVADO<small>Izquierdo = pista · Derecho = click</small>':'MODO VIVO: APAGADO<small>Pista y click en los dos oídos (ensayo)</small>'}
+  const t=$('livetag');if(t)t.hidden=!G.live;
+  if(!RT.out)return;for(const n of [RT.oM,RT.oC]){try{n.disconnect()}catch(e){}}
+  if(G.live){RT.oM.connect(RT.mono[0]);RT.oC.connect(RT.mono[1])}else{RT.oM.connect(ctx.destination);RT.oC.connect(ctx.destination)}}
 if(!['full','app','solo'].includes(G.mode))G.mode='full';
 const ccOf=k=>(S[k]?.cc)||'none';
 function route(){if(!RT.mg)return;const cc=ccOf(K());
@@ -712,6 +724,8 @@ idb.keys().then(ks=>{for(const k of ks){have.add(k);if(!song(k))songs.push({k,na
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 try{navigator.storage?.persist?.()}catch(e){}
+$('live').onclick=()=>{G.live=!G.live;save();ac();outR();toast(G.live?'Modo vivo: pista por el izquierdo, click por el derecho.':'Modo ensayo: pista y click en los dos oídos.','info')};
+outR();
 const clk=()=>{const d=new Date();$('clock').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};clk();setInterval(clk,10000);
 }
 </script>

@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que funcione sin internet.
-const CACHE = 'ensayo-v1';
+const CACHE = 'ensayo-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
